@@ -12,6 +12,24 @@ import { formControlClassName } from "@/components/ui/formStyles";
 import { api } from "@/lib/api/client";
 import { formatStageCountUk } from "@/lib/pipeline-stage-tags";
 
+function TrashIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="h-4 w-4"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      aria-hidden
+    >
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+      <path d="M10 11v6M14 11v6" />
+    </svg>
+  );
+}
+
 export function PipelineListView() {
   const router = useRouter();
   const [pipelines, setPipelines] = useState<JobWithCounts[]>([]);
@@ -19,6 +37,9 @@ export function PipelineListView() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<JobWithCounts | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadPipelines = useCallback(async () => {
     setIsLoading(true);
@@ -38,6 +59,17 @@ export function PipelineListView() {
     loadPipelines();
   }, [loadPipelines]);
 
+  useEffect(() => {
+    if (!pendingDelete) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [pendingDelete]);
+
   const filteredPipelines = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return pipelines;
@@ -46,6 +78,27 @@ export function PipelineListView() {
       pipeline.title.toLowerCase().includes(query),
     );
   }, [pipelines, search]);
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDelete) return;
+
+    setIsDeleting(true);
+    setDeleteError(null);
+
+    try {
+      await api.jobs.delete(pendingDelete.id);
+      setPipelines((current) =>
+        current.filter((pipeline) => pipeline.id !== pendingDelete.id),
+      );
+      setPendingDelete(null);
+    } catch (err) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Не вдалося видалити воронку",
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
@@ -103,10 +156,10 @@ export function PipelineListView() {
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
           <ul className="divide-y divide-border">
             {filteredPipelines.map((pipeline) => (
-              <li key={pipeline.id}>
+              <li key={pipeline.id} className="flex items-stretch">
                 <Link
                   href={`/pipelines/${pipeline.id}`}
-                  className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">
@@ -122,6 +175,19 @@ export function PipelineListView() {
                     →
                   </span>
                 </Link>
+                <div className="flex items-center border-l border-border px-2">
+                  <button
+                    type="button"
+                    aria-label={`Видалити воронку «${pipeline.title}»`}
+                    className="rounded-lg p-2 text-muted transition-colors hover:bg-red-50 hover:text-red-600"
+                    onClick={() => {
+                      setDeleteError(null);
+                      setPendingDelete(pipeline);
+                    }}
+                  >
+                    <TrashIcon />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
@@ -136,6 +202,69 @@ export function PipelineListView() {
           router.push(`/pipelines/${jobId}`);
         }}
       />
+
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          role="presentation"
+        >
+          <button
+            type="button"
+            aria-label="Закрити"
+            className="absolute inset-0 bg-slate-900/30"
+            onClick={() => {
+              if (!isDeleting) setPendingDelete(null);
+            }}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-pipeline-title"
+            className="relative z-10 w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl"
+          >
+            <h2
+              id="delete-pipeline-title"
+              className="text-lg font-semibold text-foreground"
+            >
+              Видалити воронку?
+            </h2>
+            <p className="mt-2 text-sm text-muted">
+              Воронку «{pendingDelete.title}» буде видалено назавжди. Цю дію не
+              можна скасувати.
+            </p>
+            {deleteError && (
+              <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {deleteError}
+              </p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPendingDelete(null)}
+                disabled={isDeleting}
+              >
+                Скасувати
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void handleConfirmDelete()}
+                disabled={isDeleting}
+                className="bg-red-600 text-white hover:bg-red-700"
+              >
+                {isDeleting ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Spinner className="h-4 w-4" />
+                    Видалення…
+                  </span>
+                ) : (
+                  "Видалити"
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <EmailTemplatesPanel />
     </div>

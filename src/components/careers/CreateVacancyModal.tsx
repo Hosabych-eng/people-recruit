@@ -104,6 +104,17 @@ export function CreateVacancyModal({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, isSubmitting, onClose]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -165,10 +176,10 @@ export function CreateVacancyModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-vacancy-title"
-        className="relative z-10 w-full max-w-lg rounded-xl border border-border bg-card shadow-2xl"
+        className="relative z-10 flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="border-b border-border px-6 py-4">
+        <div className="shrink-0 border-b border-border px-6 py-4">
           <p className="text-xs font-medium uppercase tracking-wider text-muted">
             Вакансії
           </p>
@@ -177,86 +188,88 @@ export function CreateVacancyModal({
           </h2>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 px-6 py-5">
-          <label className="block">
-            <span className={formLabelClassName}>Назва</span>
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              required
-              className={formControlClassName}
-              placeholder="Trainee/Junior QA (Ukraine)"
-            />
-          </label>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+            <label className="block">
+              <span className={formLabelClassName}>Назва</span>
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                required
+                className={formControlClassName}
+                placeholder="Trainee/Junior QA (Ukraine)"
+              />
+            </label>
 
-          <label className="block">
-            <span className={formLabelClassName}>Опис</span>
-            <JobDescriptionRichTextEditor value={description} onChange={setDescription} disabled={isLoadingMeta} />
-          </label>
+            <label className="block">
+              <span className={formLabelClassName}>Опис</span>
+              <JobDescriptionRichTextEditor value={description} onChange={setDescription} disabled={isLoadingMeta} />
+            </label>
 
-          <label className="block">
-            <span className={formLabelClassName}>Тип роботи</span>
-            <select
-              value={employmentType}
-              onChange={(event) => setEmploymentType(event.target.value)}
-              className={formControlClassName}
-            >
-              {EMPLOYMENT_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          </label>
+            <label className="block">
+              <span className={formLabelClassName}>Тип роботи</span>
+              <select
+                value={employmentType}
+                onChange={(event) => setEmploymentType(event.target.value)}
+                className={formControlClassName}
+              >
+                {EMPLOYMENT_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </label>
 
-          <label className="block">
-            <span className={formLabelClassName}>Локація</span>
-            <SearchableSelect
-              items={JOB_LOCATION_OPTIONS}
-              value={location}
-              onChange={setLocation}
-              disabled={isLoadingMeta}
-            />
-          </label>
+            <label className="block">
+              <span className={formLabelClassName}>Локація</span>
+              <SearchableSelect
+                items={JOB_LOCATION_OPTIONS}
+                value={location}
+                onChange={setLocation}
+                disabled={isLoadingMeta}
+              />
+            </label>
 
-          <label className="block">
-            <span className={formLabelClassName}>Етапи вакансії</span>
-            <SearchableSelect
-              items={pipelineTemplates.map((job) => ({
-                value: job.id,
-                label: `${job.title} · ${job.stages.length} етап(ів)`,
-              }))}
-              value={hiringPipelineId}
-              onChange={setHiringPipelineId}
-              placeholder={isLoadingMeta ? "Завантаження…" : "Оберіть етапи вакансії"}
-              disabled={isLoadingMeta || pipelineTemplates.length === 0}
-            />
-          </label>
+            <label className="block">
+              <span className={formLabelClassName}>Етапи вакансії</span>
+              <SearchableSelect
+                items={pipelineTemplates.map((job) => ({
+                  value: job.id,
+                  label: `${job.title} · ${job.stages.length} етап(ів)`,
+                }))}
+                value={hiringPipelineId}
+                onChange={setHiringPipelineId}
+                placeholder={isLoadingMeta ? "Завантаження…" : "Оберіть етапи вакансії"}
+                disabled={isLoadingMeta || pipelineTemplates.length === 0}
+              />
+            </label>
 
-          <label className="block">
-            <span className={formLabelClassName}>Рекрутери</span>
-            <MultiSelect
-              items={recruiters.map((row) => ({
-                value: row.id,
-                label: row.name ?? row.email,
-              }))}
-              value={selectedRecruiterIds}
-              onChange={setSelectedRecruiterIds}
-              placeholder={isLoadingMeta ? "Завантаження…" : "Оберіть рекрутера(ів)"}
-              disabled={isLoadingMeta || recruiters.length === 0}
-            />
-            <p className="mt-1 text-xs text-muted">
-              Щонайменше один рекрутер.
-            </p>
-          </label>
+            <label className="block">
+              <span className={formLabelClassName}>Рекрутери</span>
+              <MultiSelect
+                items={recruiters.map((row) => ({
+                  value: row.id,
+                  label: row.name ?? row.email,
+                }))}
+                value={selectedRecruiterIds}
+                onChange={setSelectedRecruiterIds}
+                placeholder={isLoadingMeta ? "Завантаження…" : "Оберіть рекрутера(ів)"}
+                disabled={isLoadingMeta || recruiters.length === 0}
+              />
+              <p className="mt-1 text-xs text-muted">
+                Щонайменше один рекрутер.
+              </p>
+            </label>
 
-          {error && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          )}
+            {error && (
+              <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {error}
+              </p>
+            )}
+          </div>
 
-          <div className="flex justify-end gap-2 border-t border-border pt-4">
+          <div className="flex shrink-0 justify-end gap-2 border-t border-border px-6 py-4">
             <Button
               type="button"
               variant="outline"

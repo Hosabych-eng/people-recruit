@@ -107,12 +107,58 @@ export async function DELETE(_request: Request, context: RouteContext) {
   try {
     await requireAdminUser();
     const { id } = await context.params;
-    await getJobOrThrow(id);
+
+    const job = await prisma.job.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        _count: {
+          select: {
+            candidates: true,
+            applications: true,
+          },
+        },
+      },
+    });
+
+    if (!job) {
+      throw new ApiError(404, "Job not found");
+    }
+
+    const candidateCount = job._count.candidates;
+    const applicationCount = job._count.applications;
+
+    if (candidateCount > 0 || applicationCount > 0) {
+      const parts: string[] = [];
+      if (candidateCount > 0) {
+        parts.push(`${candidateCount} кандидат(ів)`);
+      }
+      if (applicationCount > 0) {
+        parts.push(`${applicationCount} заявок`);
+      }
+      throw new ApiError(
+        409,
+        `Неможливо видалити воронку: на ній є ${parts.join(" і ")}. Спочатку перемістіть або видаліть їх.`,
+      );
+    }
+
+    // DRAFT jobs are hiring-pipeline templates used when creating vacancies.
+    if (job.status === "DRAFT") {
+      const draftCount = await prisma.job.count({ where: { status: "DRAFT" } });
+      if (draftCount <= 1) {
+        throw new ApiError(
+          400,
+          "Неможливо видалити єдину воронку найму. Створіть іншу перед видаленням.",
+        );
+      }
+    }
 
     await prisma.job.delete({ where: { id } });
 
     return jsonResponse({ success: true });
   } catch (error) {
+    if (error instanceof ApiError) return errorResponse(error);
     return errorResponse(error);
   }
 }
