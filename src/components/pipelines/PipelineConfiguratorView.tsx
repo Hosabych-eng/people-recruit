@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -20,25 +21,53 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import type { JobDetail, StageWithCount } from "@/types";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { StageRow, StageRowOverlay } from "@/components/pipelines/StageRow";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
+import { Toast } from "@/components/ui/Toast";
 import { formControlClassName } from "@/components/ui/formStyles";
 import { api } from "@/lib/api/client";
 import { formatStageCountUk } from "@/lib/pipeline-stage-tags";
+
+/** Lucide Trash2 paths — no lucide-react dependency in this repo. */
+function Trash2({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M3 6h18" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+      <line x1="10" x2="10" y1="11" y2="17" />
+      <line x1="14" x2="14" y1="11" y2="17" />
+    </svg>
+  );
+}
 
 type PipelineConfiguratorViewProps = {
   jobId: string;
 };
 
 export function PipelineConfiguratorView({ jobId }: PipelineConfiguratorViewProps) {
+  const router = useRouter();
+  const { isAdmin } = useAuth();
   const [job, setJob] = useState<JobDetail | null>(null);
   const [stages, setStages] = useState<StageWithCount[]>([]);
   const [activeStage, setActiveStage] = useState<StageWithCount | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newStageName, setNewStageName] = useState("");
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -192,6 +221,26 @@ export function PipelineConfiguratorView({ jobId }: PipelineConfiguratorViewProp
     }
   };
 
+  const handleDeletePipeline = async () => {
+    if (!job || !isAdmin || isDeleting) return;
+
+    const confirmed = window.confirm(`Видалити воронку "${job.title}"?`);
+    if (!confirmed) return;
+
+    setIsDeleting(true);
+    setError(null);
+
+    try {
+      await api.jobs.delete(job.id);
+      router.push("/pipelines");
+    } catch (err) {
+      setToastMessage(
+        err instanceof Error ? err.message : "Не вдалося видалити воронку",
+      );
+      setIsDeleting(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex min-h-[420px] items-center justify-center">
@@ -227,11 +276,35 @@ export function PipelineConfiguratorView({ jobId }: PipelineConfiguratorViewProp
               {formatStageCountUk(stages.length)} · перетягніть рядки, щоб змінити порядок
             </p>
           </div>
-          {isSaving && (
-            <span className="rounded-full bg-background px-3 py-1 text-xs text-muted ring-1 ring-border">
-              Збереження…
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {isSaving && (
+              <span className="rounded-full bg-background px-3 py-1 text-xs text-muted ring-1 ring-border">
+                Збереження…
+              </span>
+            )}
+            {isAdmin && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isDeleting || isSaving}
+                className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                onClick={() => void handleDeletePipeline()}
+              >
+                {isDeleting ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Spinner className="h-4 w-4" />
+                    Видалення…
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-2">
+                    <Trash2 />
+                    Видалити
+                  </span>
+                )}
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -294,6 +367,13 @@ export function PipelineConfiguratorView({ jobId }: PipelineConfiguratorViewProp
           Додати етап
         </Button>
       </div>
+
+      <Toast
+        message={toastMessage}
+        variant="error"
+        onDismiss={() => setToastMessage(null)}
+        durationMs={5200}
+      />
     </div>
   );
 }

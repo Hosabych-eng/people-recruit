@@ -1,24 +1,58 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { JobWithCounts } from "@/types";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { CreatePipelineModal } from "@/components/pipelines/CreatePipelineModal";
 import { EmailTemplatesPanel } from "@/components/pipelines/EmailTemplatesPanel";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
+import { Toast } from "@/components/ui/Toast";
 import { formControlClassName } from "@/components/ui/formStyles";
 import { api } from "@/lib/api/client";
 import { formatStageCountUk } from "@/lib/pipeline-stage-tags";
 
+/** Lucide Trash2 paths — no lucide-react dependency in this repo. */
+function Trash2({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M3 6h18" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+      <line x1="10" x2="10" y1="11" y2="17" />
+      <line x1="14" x2="14" y1="11" y2="17" />
+    </svg>
+  );
+}
+
 export function PipelineListView() {
   const router = useRouter();
+  const { isAdmin } = useAuth();
   const [pipelines, setPipelines] = useState<JobWithCounts[]>([]);
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastVariant, setToastVariant] = useState<"success" | "error">("error");
 
   const loadPipelines = useCallback(async () => {
     setIsLoading(true);
@@ -46,6 +80,39 @@ export function PipelineListView() {
       pipeline.title.toLowerCase().includes(query),
     );
   }, [pipelines, search]);
+
+  const handleDelete = async (
+    event: MouseEvent,
+    pipeline: JobWithCounts,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (!isAdmin || deletingId) return;
+
+    const confirmed = window.confirm(
+      `Видалити воронку "${pipeline.title}"?`,
+    );
+    if (!confirmed) return;
+
+    setDeletingId(pipeline.id);
+
+    try {
+      await api.jobs.delete(pipeline.id);
+      setPipelines((current) =>
+        current.filter((item) => item.id !== pipeline.id),
+      );
+      setToastVariant("success");
+      setToastMessage(`Воронку «${pipeline.title}» видалено`);
+    } catch (err) {
+      setToastVariant("error");
+      setToastMessage(
+        err instanceof Error ? err.message : "Не вдалося видалити воронку",
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
@@ -118,8 +185,23 @@ export function PipelineListView() {
                         ` · ${pipeline._count.candidates} кандидат(ів)`}
                     </p>
                   </div>
-                  <span className="shrink-0 text-muted" aria-hidden>
-                    →
+                  <span className="flex shrink-0 items-center gap-1 text-muted">
+                    <span aria-hidden>→</span>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        aria-label={`Видалити воронку «${pipeline.title}»`}
+                        disabled={deletingId === pipeline.id}
+                        className="rounded-lg p-1.5 text-muted transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                        onClick={(event) => void handleDelete(event, pipeline)}
+                      >
+                        {deletingId === pipeline.id ? (
+                          <Spinner className="h-4 w-4" />
+                        ) : (
+                          <Trash2 />
+                        )}
+                      </button>
+                    )}
                   </span>
                 </Link>
               </li>
@@ -138,6 +220,13 @@ export function PipelineListView() {
       />
 
       <EmailTemplatesPanel />
+
+      <Toast
+        message={toastMessage}
+        variant={toastVariant}
+        onDismiss={() => setToastMessage(null)}
+        durationMs={toastVariant === "error" ? 5200 : 3200}
+      />
     </div>
   );
 }
