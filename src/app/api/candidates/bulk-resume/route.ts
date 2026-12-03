@@ -20,6 +20,7 @@ export async function POST(request: Request) {
       recruiterId: session.id,
       recruiterName: session.name,
       files,
+      session,
     });
 
     return jsonResponse(result, 201);

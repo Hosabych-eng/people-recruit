@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import {
   getCandidateOrThrow,
+  getJobOrThrow,
   validateStageBelongsToJob,
 } from "@/lib/api/helpers";
 import {
@@ -10,6 +11,7 @@ import {
   parseJsonBody,
 } from "@/lib/api/response";
 import { parseUpdateCandidateBody } from "@/lib/api/validation";
+import { isAdmin } from "@/lib/auth-session";
 import { requireSessionUser } from "@/lib/auth/server";
 import { resolveRejectionFieldsForStageChange } from "@/lib/rejection-reasons";
 import { assignTalentPoolTags } from "@/lib/candidate-talent-pool";
@@ -50,26 +52,23 @@ export async function PATCH(request: Request, context: RouteContext) {
     let targetStageName: string | null = null;
     const targetJobId = updates.jobId ?? existing.jobId;
 
-    const [jobCheck, recruiterCheck] = await Promise.all([
-      updates.jobId
-        ? prisma.job.findUnique({
-            where: { id: updates.jobId },
-            select: { id: true },
-          })
-        : Promise.resolve(undefined),
-      updates.recruiterId
-        ? prisma.user.findFirst({
-            where: { id: updates.recruiterId, status: "ACTIVE" },
-            select: { id: true },
-          })
-        : Promise.resolve(undefined),
-    ]);
-
-    if (updates.jobId && !jobCheck) {
-      throw new ApiError(400, "jobId must reference an existing vacancy");
+    if (updates.jobId) {
+      await getJobOrThrow(updates.jobId, session);
     }
-    if (updates.recruiterId && !recruiterCheck) {
-      throw new ApiError(400, "recruiterId must reference an active user");
+
+    if ("recruiterId" in updates) {
+      if (!isAdmin(session)) {
+        throw new ApiError(403, "Only admins can change recruiter ownership");
+      }
+      if (updates.recruiterId) {
+        const recruiterCheck = await prisma.user.findFirst({
+          where: { id: updates.recruiterId, status: "ACTIVE" },
+          select: { id: true },
+        });
+        if (!recruiterCheck) {
+          throw new ApiError(400, "recruiterId must reference an active user");
+        }
+      }
     }
 
     if (updates.stageId) {

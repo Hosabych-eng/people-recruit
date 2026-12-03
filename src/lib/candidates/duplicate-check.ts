@@ -1,4 +1,7 @@
+import { Prisma } from "@prisma/client";
 import prisma from "@/lib/prisma";
+import { canAccessCandidate } from "@/lib/auth/access";
+import type { SessionUser } from "@/lib/auth-session";
 import { serializeCandidateTestAssignment } from "@/lib/test-assignments";
 import {
   normalizeEmail,
@@ -31,6 +34,27 @@ function normalizePhone(phone?: string | null) {
   return digits.length >= 7 ? digits : null;
 }
 
+async function findCandidateByNormalizedPhone(phoneDigits: string) {
+  // DB-side digit normalization — avoid loading every phone into memory.
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>(
+    Prisma.sql`
+      SELECT id
+      FROM candidates
+      WHERE phone IS NOT NULL
+        AND regexp_replace(phone, '\\D', '', 'g') = ${phoneDigits}
+      LIMIT 1
+    `,
+  );
+
+  const id = rows[0]?.id;
+  if (!id) return null;
+
+  return prisma.candidate.findUnique({
+    where: { id },
+    include: candidateInclude,
+  });
+}
+
 export async function findDuplicateCandidate(input: {
   email?: string;
   phone?: string;
@@ -49,13 +73,7 @@ export async function findDuplicateCandidate(input: {
   }
 
   if (phone) {
-    const withPhones = await prisma.candidate.findMany({
-      where: { phone: { not: null } },
-      include: candidateInclude,
-    });
-    const byPhone = withPhones.find(
-      (candidate) => normalizePhone(candidate.phone) === phone,
-    );
+    const byPhone = await findCandidateByNormalizedPhone(phone);
     if (byPhone) return byPhone;
   }
 
@@ -63,16 +81,21 @@ export async function findDuplicateCandidate(input: {
 
   const withProfiles = await prisma.candidate.findMany({
     where: { resumeLink: { not: null } },
-    include: candidateInclude,
+    select: { id: true, resumeLink: true },
   });
 
-  return (
-    withProfiles.find(
-      (candidate) =>
-        candidate.resumeLink &&
-        normalizeProfileUrl(candidate.resumeLink) === profileUrl,
-    ) ?? null
-  );
+  const matchedId = withProfiles.find(
+    (candidate) =>
+      candidate.resumeLink &&
+      normalizeProfileUrl(candidate.resumeLink) === profileUrl,
+  )?.id;
+
+  if (!matchedId) return null;
+
+  return prisma.candidate.findUnique({
+    where: { id: matchedId },
+    include: candidateInclude,
+  });
 }
 
 export async function getCandidateDuplicateHistory(
@@ -110,6 +133,23 @@ export async function getCandidateDuplicateHistory(
           sentAt: lastTestAssignment.sentAt?.toISOString() ?? null,
         }
       : null,
+  };
+}
+
+/** Opaque flag only when caller lacks access; ADMIN / owner get full payload. */
+export async function buildDuplicateCheckPayload(
+  duplicate: NonNullable<Awaited<ReturnType<typeof findDuplicateCandidate>>>,
+  session: SessionUser,
+) {
+  if (!canAccessCandidate(duplicate, session)) {
+    return { isDuplicate: true as const };
+  }
+
+  const history = await getCandidateDuplicateHistory(duplicate.id);
+  return {
+    isDuplicate: true as const,
+    candidate: duplicate,
+    history,
   };
 }
 

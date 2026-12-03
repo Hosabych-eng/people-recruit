@@ -1,8 +1,22 @@
+import type { Prisma } from "@prisma/client";
 import { WorkforceEventType } from "@prisma/client";
 import prisma from "@/lib/prisma";
 import { ApiError, errorResponse, jsonResponse } from "@/lib/api/response";
+import type { SessionUser } from "@/lib/auth-session";
+import { requireSessionUser } from "@/lib/auth/server";
 
 const EVENT_TYPES = Object.values(WorkforceEventType);
+
+function workforceEventScope(session: SessionUser): Prisma.WorkforceEventWhereInput {
+  if (session.role === "ADMIN") return {};
+
+  return {
+    OR: [
+      { candidate: { recruiterId: session.id } },
+      { job: { recruiters: { some: { id: session.id } } } },
+    ],
+  };
+}
 
 function parseDateParam(value: string | null, field: string): Date {
   if (!value) {
@@ -35,6 +49,7 @@ function formatDayKey(date: Date) {
 
 export async function GET(request: Request) {
   try {
+    const session = await requireSessionUser();
     const { searchParams } = new URL(request.url);
     const from = startOfDay(parseDateParam(searchParams.get("from"), "from"));
     const to = endOfDay(parseDateParam(searchParams.get("to"), "to"));
@@ -49,6 +64,7 @@ export async function GET(request: Request) {
           gte: from,
           lte: to,
         },
+        ...workforceEventScope(session),
       },
       orderBy: { occurredAt: "desc" },
       select: {

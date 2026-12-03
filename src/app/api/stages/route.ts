@@ -1,6 +1,6 @@
 import prisma from "@/lib/prisma";
 import { getJobOrThrow } from "@/lib/api/helpers";
-import { requireAdminUser } from "@/lib/auth/server";
+import { requireAdminUser, requireSessionUser } from "@/lib/auth/server";
 import {
   ApiError,
   errorResponse,
@@ -11,10 +11,11 @@ import { parseCreateStageBody, requireQueryParam } from "@/lib/api/validation";
 
 export async function GET(request: Request) {
   try {
+    const session = await requireSessionUser();
     const { searchParams } = new URL(request.url);
     const jobId = requireQueryParam(searchParams, "jobId");
 
-    await getJobOrThrow(jobId);
+    await getJobOrThrow(jobId, session);
 
     const stages = await prisma.stage.findMany({
       where: { jobId },
@@ -34,12 +35,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireAdminUser();
+    const session = await requireAdminUser();
 
     const body = await parseJsonBody<Record<string, unknown>>(request);
     const input = parseCreateStageBody(body);
 
-    await getJobOrThrow(input.jobId);
+    await getJobOrThrow(input.jobId, session);
 
     const maxOrder = await prisma.stage.aggregate({
       where: { jobId: input.jobId },
