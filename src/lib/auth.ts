@@ -4,11 +4,17 @@ import type { UserRole, UserStatus } from "@prisma/client";
 import GoogleProvider from "next-auth/providers/google";
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import prisma from "@/lib/prisma";
-import { assertAuthEnv, getAuthEnv } from "@/lib/auth-env";
+import { assertAuthEnv, getAuthEnv, getAuthEnvIssues } from "@/lib/auth-env";
 import { getAuthBaseUrl } from "@/lib/auth-url";
+
+const ALLOWED_EMAIL_DOMAIN = "@snoopgame.net";
 
 function normalizeEmail(email: string) {
   return email.trim().toLowerCase();
+}
+
+function isAllowedCompanyEmail(email: string) {
+  return normalizeEmail(email).endsWith(ALLOWED_EMAIL_DOMAIN);
 }
 
 async function loadUserAuthFields(userId: string) {
@@ -46,9 +52,19 @@ function buildAuthOptions(): NextAuthOptions {
   const env = getAuthEnv();
 
   if (!env) {
+    const isProductionRuntime =
+      process.env.NODE_ENV === "production" &&
+      process.env.NEXT_PHASE !== "phase-production-build";
+
+    if (isProductionRuntime) {
+      throw new Error(
+        `Missing auth configuration: ${getAuthEnvIssues().join("; ")}`,
+      );
+    }
+
     return {
       providers: [],
-      secret: process.env.AUTH_SECRET ?? "missing-auth-config",
+      secret: process.env.NEXTAUTH_SECRET ?? process.env.AUTH_SECRET,
       pages: { signIn: "/login", error: "/login" },
     };
   }
@@ -68,6 +84,7 @@ function buildAuthOptions(): NextAuthOptions {
         allowDangerousEmailAccountLinking: true,
         authorization: {
           params: {
+            hd: "snoopgame.net",
             scope:
               "openid email profile https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.send",
             access_type: "offline",
@@ -93,6 +110,9 @@ function buildAuthOptions(): NextAuthOptions {
           const email = user.email ? normalizeEmail(user.email) : null;
           if (!email) return false;
 
+          // Backend domain gate — Google `hd` is hint-only.
+          if (!isAllowedCompanyEmail(email)) return false;
+
           const existing = await prisma.user.findUnique({
             where: { email },
             select: { id: true, status: true },
@@ -112,24 +132,18 @@ function buildAuthOptions(): NextAuthOptions {
         }
       },
       async jwt({ token, user, trigger, account }) {
+        // Persist Google OAuth tokens only in Prisma Account (server-side).
+        // Never write access_token / refresh_token into the JWT cookie.
         if (account?.provider === "google") {
-          if (account.access_token) {
-            token.accessToken = account.access_token;
+          if (process.env.NODE_ENV === "development") {
+            console.log("[auth] Google OAuth token handling", {
+              userId: user?.id ?? token.sub,
+              hasAccessToken: Boolean(account.access_token),
+              hasRefreshToken: Boolean(account.refresh_token),
+              scope: account.scope ?? null,
+              expiresAt: account.expires_at ?? null,
+            });
           }
-          if (account.refresh_token) {
-            token.refreshToken = account.refresh_token;
-          }
-          if (account.expires_at) {
-            token.accessTokenExpires = account.expires_at;
-          }
-
-          console.log("[auth] Google OAuth token handling", {
-            userId: user?.id ?? token.sub,
-            hasAccessToken: Boolean(account.access_token),
-            hasRefreshToken: Boolean(account.refresh_token),
-            scope: account.scope ?? null,
-            expiresAt: account.expires_at ?? null,
-          });
 
           const oauthUserId =
             user?.id ?? (typeof token.sub === "string" ? token.sub : undefined);
@@ -149,10 +163,12 @@ function buildAuthOptions(): NextAuthOptions {
                 },
               });
 
-              console.log(
-                "[auth] Google OAuth tokens persisted to Prisma Account",
-                { userId: oauthUserId },
-              );
+              if (process.env.NODE_ENV === "development") {
+                console.log(
+                  "[auth] Google OAuth tokens persisted to Prisma Account",
+                  { userId: oauthUserId },
+                );
+              }
             } catch (error) {
               console.error(
                 "[auth] Failed to persist Google OAuth tokens to Prisma",
@@ -211,14 +227,6 @@ function buildAuthOptions(): NextAuthOptions {
           session.user.status = token.status as UserStatus;
           session.user.email = (token.email as string) ?? session.user.email ?? "";
           session.user.name = (token.name as string) ?? session.user.name ?? "";
-        }
-
-        if (process.env.NODE_ENV === "development" && token.accessToken) {
-          console.log("[auth] Session built from JWT with Google tokens", {
-            userId: session.user?.id,
-            hasAccessToken: Boolean(token.accessToken),
-            hasRefreshToken: Boolean(token.refreshToken),
-          });
         }
 
         return session;
