@@ -1,5 +1,9 @@
 import prisma from "@/lib/prisma";
-import { getCandidateOrThrow, validateStageBelongsToJob } from "@/lib/api/helpers";
+import {
+  getCandidateOrThrow,
+  getJobOrThrow,
+  validateStageBelongsToJob,
+} from "@/lib/api/helpers";
 import {
   ApiError,
   errorResponse,
@@ -46,6 +50,7 @@ export async function POST(request: Request, context: RouteContext) {
     const jobId = requireString(body.jobId, "jobId");
     const stageId = requireString(body.stageId, "stageId");
 
+    await getJobOrThrow(jobId, session);
     await validateStageBelongsToJob(stageId, jobId);
 
     const application = await syncCandidateApplication(id, jobId, stageId);

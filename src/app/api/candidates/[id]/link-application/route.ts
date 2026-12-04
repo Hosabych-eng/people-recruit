@@ -1,4 +1,8 @@
-import { getCandidateOrThrow, validateStageBelongsToJob } from "@/lib/api/helpers";
+import {
+  getCandidateOrThrow,
+  getJobOrThrow,
+  validateStageBelongsToJob,
+} from "@/lib/api/helpers";
 import { ApiError, errorResponse, jsonResponse, parseJsonBody } from "@/lib/api/response";
 import { requireSessionUser } from "@/lib/auth/server";
 import { syncCandidateApplication } from "@/lib/settings/defaults";
@@ -24,6 +28,7 @@ export async function POST(request: Request, context: RouteContext) {
       throw new ApiError(400, "jobId and stageId are required");
     }
 
+    await getJobOrThrow(jobId, session);
     await validateStageBelongsToJob(stageId, jobId);
 
     if (body.updateProfile && Object.keys(body.updateProfile).length > 0) {

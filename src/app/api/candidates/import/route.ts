@@ -13,8 +13,8 @@ import {
 import { parseImportCandidateBody } from "@/lib/api/validation";
 import { requireSessionUser } from "@/lib/auth/server";
 import {
+  buildDuplicateCheckPayload,
   findDuplicateCandidate,
-  getCandidateDuplicateHistory,
 } from "@/lib/candidates/duplicate-check";
 import { parseCandidateImportInput } from "@/lib/candidates/import-parser";
 import { syncCandidateApplication } from "@/lib/settings/defaults";
@@ -61,12 +61,7 @@ export async function POST(request: Request) {
     });
 
     if (duplicate) {
-      const history = await getCandidateDuplicateHistory(duplicate.id);
-      return jsonResponse({
-        isDuplicate: true,
-        candidate: duplicate,
-        history,
-      });
+      return jsonResponse(await buildDuplicateCheckPayload(duplicate, session));
     }
 
     if (!merged.name) {
