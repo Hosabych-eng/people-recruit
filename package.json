@@ -12,6 +12,9 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
+    "stress:seed": "tsx scripts/seed-stress.ts",
+    "stress:cleanup": "tsx scripts/cleanup-stress.ts",
+    "stress:load": "tsx scripts/load-test.ts",
     "postinstall": "prisma generate"
   },
   "prisma": {
