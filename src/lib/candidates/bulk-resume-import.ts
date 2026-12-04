@@ -1,5 +1,7 @@
 import prisma from "@/lib/prisma";
 import { getJobOrThrow, validateStageBelongsToJob } from "@/lib/api/helpers";
+import type { SessionUser } from "@/lib/auth-session";
+import { canAccessCandidate } from "@/lib/auth/access";
 import { findDuplicateCandidate } from "@/lib/candidates/duplicate-check";
 import { analyzeCandidateResume, extractPdfText } from "@/lib/gemini/candidate-analysis";
 import { saveUploadedFile } from "@/lib/file-storage";
@@ -40,6 +42,7 @@ export async function importBulkResumes(input: {
   recruiterId: string;
   recruiterName: string;
   files: File[];
+  session: SessionUser;
 }) {
   if (input.files.length === 0) {
     throw new Error("At least one PDF file is required");
@@ -48,7 +51,7 @@ export async function importBulkResumes(input: {
     throw new Error(`Maximum ${MAX_FILES} PDF files allowed per batch`);
   }
 
-  const job = await getJobOrThrow(input.jobId);
+  const job = await getJobOrThrow(input.jobId, input.session);
   await validateStageBelongsToJob(input.stageId, input.jobId);
 
   const result: BulkResumeImportResult = {
@@ -72,8 +75,10 @@ export async function importBulkResumes(input: {
       });
       if (duplicate) {
         item.skippedDuplicate = true;
-        item.candidateId = duplicate.id;
-        item.candidateName = duplicate.name;
+        if (canAccessCandidate(duplicate, input.session)) {
+          item.candidateId = duplicate.id;
+          item.candidateName = duplicate.name;
+        }
         result.skippedDuplicate += 1;
         result.items.push(item);
         continue;
