@@ -87,14 +87,20 @@ async function importResumeForCandidate(
   uploadedByName: string,
 ) {
   const details = await client.getCandidate(peopleforceCandidateId);
-  const resumeUrl = details.resume?.url;
+  const nestedResume =
+    details.resume && typeof details.resume === "object" ? details.resume : null;
+  const resumeUrl = details.resume_url?.trim() || nestedResume?.url?.trim() || null;
   if (!resumeUrl) return false;
 
   const saved = await saveRemoteFileToStorage("candidate-documents", {
     url: resumeUrl,
-    fileName: details.resume?.file_name ?? `resume-${peopleforceCandidateId}.pdf`,
-    mimeType: details.resume?.content_type ?? "application/pdf",
-    headers: { "X-API-KEY": apiToken },
+    fileName: nestedResume?.file_name ?? `resume-${peopleforceCandidateId}.pdf`,
+    mimeType: nestedResume?.content_type ?? "application/pdf",
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "Mozilla/5.0",
+      "X-API-KEY": apiToken,
+    },
     candidateId,
   });
 
