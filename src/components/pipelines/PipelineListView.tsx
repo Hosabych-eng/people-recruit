@@ -173,7 +173,7 @@ export function PipelineListView() {
               <li key={pipeline.id} className="flex items-stretch">
                 <Link
                   href={`/pipelines/${pipeline.id}`}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
+                  className="flex min-w-0 flex-1 items-center gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">
@@ -185,12 +185,12 @@ export function PipelineListView() {
                         ` · ${pipeline._count.candidates} кандидат(ів)`}
                     </p>
                   </div>
-                  <span className="shrink-0 text-muted" aria-hidden>
+                </Link>
+                {/* Always visible for anyone who can open /pipelines; DELETE auth is backend-only. */}
+                <div className="flex shrink-0 items-center gap-0.5 pr-3">
+                  <span className="px-1 text-muted" aria-hidden>
                     →
                   </span>
-                </Link>
-                {/* /pipelines is ADMIN-only in middleware; always show trash here. */}
-                <div className="flex items-center border-l border-border px-2">
                   <button
                     type="button"
                     aria-label={`Видалити воронку «${pipeline.title}»`}
