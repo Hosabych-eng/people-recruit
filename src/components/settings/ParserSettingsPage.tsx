@@ -35,8 +35,9 @@ export function ParserSettingsPage() {
                 </span>
               </div>
               <p className="max-w-2xl text-sm text-muted">
-                Import LinkedIn and Djinni profiles directly into PeopleRecruit. Install the
-                Chrome extension on your machine, then sign in with your CRM account when prompted.
+                Import LinkedIn, Djinni, and Work.ua profiles directly into PeopleRecruit. Install
+                the Chrome extension on your machine, then sign in with your CRM account when
+                prompted.
               </p>
             </div>
             <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0A66C2]/10 text-[#0A66C2]">
@@ -100,8 +101,8 @@ export function ParserSettingsPage() {
           <div>
             <Heading level={3}>Need help?</Heading>
             <p className="mt-1 text-sm text-muted">
-              After installation, open a LinkedIn profile and click the PeopleRecruit extension icon
-              to import a candidate.
+              After installation, open a LinkedIn, Djinni, or Work.ua profile and click the
+              PeopleRecruit extension icon to review fields and import a candidate.
             </p>
           </div>
           <Link href="/settings">

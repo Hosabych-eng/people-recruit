@@ -10,11 +10,11 @@ export default function ParserSettingsRoutePage() {
           Settings · Tools
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">
-          LinkedIn Parser
+          Candidate Parser
         </h1>
         <p className="mt-2 max-w-2xl text-sm text-muted">
-          Central hub for the PeopleRecruit Chrome extension — download the latest build and
-          follow the installation steps below.
+          Central hub for the PeopleRecruit Chrome extension (LinkedIn, Djinni, Work.ua) —
+          download the latest build and follow the installation steps below.
         </p>
       </header>
 

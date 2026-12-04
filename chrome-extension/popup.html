@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PeopleRecruit Importer</title>
+    <title>PeopleRecruit Candidate Parser</title>
     <style>
       :root {
         color-scheme: dark;
@@ -17,6 +17,9 @@
         --success: #10b981;
         --warning: #f59e0b;
         --danger: #ef4444;
+        --linkedin: #0a66c2;
+        --djinni: #6366f1;
+        --workua: #e11d48;
       }
 
       * {
@@ -25,8 +28,10 @@
 
       body {
         margin: 0;
-        width: 360px;
-        min-height: 420px;
+        width: 380px;
+        min-height: 480px;
+        max-height: 600px;
+        overflow-y: auto;
         font-family:
           Inter,
           ui-sans-serif,
@@ -47,7 +52,7 @@
         display: flex;
         align-items: center;
         gap: 12px;
-        margin-bottom: 16px;
+        margin-bottom: 14px;
       }
 
       .logo {
@@ -60,6 +65,7 @@
         font-weight: 700;
         font-size: 14px;
         letter-spacing: -0.02em;
+        flex-shrink: 0;
       }
 
       .title {
@@ -72,6 +78,53 @@
         margin: 2px 0 0;
         font-size: 12px;
         color: var(--muted);
+      }
+
+      .badge-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+
+      .site-badge {
+        display: none;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 650;
+        letter-spacing: 0.01em;
+        border: 1px solid transparent;
+      }
+
+      .site-badge.visible {
+        display: inline-flex;
+      }
+
+      .site-badge.linkedin {
+        background: rgba(10, 102, 194, 0.16);
+        border-color: rgba(10, 102, 194, 0.4);
+        color: #93c5fd;
+      }
+
+      .site-badge.djinni {
+        background: rgba(99, 102, 241, 0.16);
+        border-color: rgba(99, 102, 241, 0.4);
+        color: #c7d2fe;
+      }
+
+      .site-badge.workua {
+        background: rgba(225, 29, 72, 0.14);
+        border-color: rgba(225, 29, 72, 0.4);
+        color: #fda4af;
+      }
+
+      .site-badge.unknown {
+        background: rgba(148, 163, 184, 0.12);
+        border-color: rgba(148, 163, 184, 0.35);
+        color: #cbd5e1;
       }
 
       .card {
@@ -89,56 +142,64 @@
         color: var(--muted);
       }
 
-      select {
+      .field-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0 10px;
+      }
+
+      .field-grid .full {
+        grid-column: 1 / -1;
+      }
+
+      select,
+      input[type="email"],
+      input[type="text"],
+      input[type="url"],
+      textarea {
         width: 100%;
-        margin-bottom: 12px;
-        padding: 10px 12px;
+        margin-bottom: 10px;
+        padding: 9px 11px;
         border-radius: 8px;
         border: 1px solid var(--border);
         background: #0b1220;
         color: var(--text);
         font-size: 13px;
         outline: none;
+        font-family: inherit;
+      }
+
+      textarea {
+        min-height: 64px;
+        resize: vertical;
+        line-height: 1.4;
       }
 
       select:focus,
-      input[type="email"]:focus,
-      input[type="text"]:focus {
+      input:focus,
+      textarea:focus {
         border-color: #6366f1;
         box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
       }
 
-      input[type="email"],
-      input[type="text"] {
-        width: 100%;
-        margin-bottom: 12px;
-        padding: 10px 12px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
-        background: #0b1220;
-        color: var(--text);
-        font-size: 13px;
-        outline: none;
-      }
-
-      input[type="email"]::placeholder,
-      input[type="text"]::placeholder {
+      input::placeholder,
+      textarea::placeholder {
         color: #64748b;
       }
 
-      .preview {
-        margin-bottom: 12px;
-        padding: 10px 12px;
+      .meta {
+        margin-bottom: 10px;
+        padding: 8px 10px;
         border-radius: 8px;
         background: #0b1220;
         border: 1px dashed var(--border);
-        font-size: 12px;
-        line-height: 1.5;
+        font-size: 11px;
+        line-height: 1.45;
         color: var(--muted);
-        min-height: 72px;
+        word-break: break-all;
       }
 
-      .preview strong {
+      .meta strong {
         color: var(--text);
       }
 
@@ -220,9 +281,13 @@
         <div class="logo" aria-hidden="true">PR</div>
         <div>
           <h1 class="title">PeopleRecruit</h1>
-          <p class="subtitle">Import from LinkedIn or Djinni</p>
+          <p class="subtitle">Candidate Parser</p>
         </div>
       </header>
+
+      <div class="badge-row">
+        <span id="site-badge" class="site-badge unknown">Unknown site</span>
+      </div>
 
       <section class="card">
         <label for="job-select">Target vacancy</label>
@@ -230,24 +295,70 @@
           <option value="">Loading vacancies…</option>
         </select>
 
-        <label for="name-input">Name</label>
-        <input
-          id="name-input"
-          type="text"
-          placeholder="Candidate name from profile"
-          autocomplete="name"
-        />
+        <div class="field-grid">
+          <div class="full">
+            <label for="name-input">Full name</label>
+            <input
+              id="name-input"
+              type="text"
+              placeholder="Candidate full name"
+              autocomplete="name"
+            />
+          </div>
 
-        <label for="email-input">Email (optional)</label>
-        <input
-          id="email-input"
-          type="email"
-          placeholder="Add email manually if not found on page"
-          autocomplete="email"
-        />
+          <div class="full">
+            <label for="position-input">Position / headline</label>
+            <input
+              id="position-input"
+              type="text"
+              placeholder="Role or headline"
+            />
+          </div>
 
-        <div id="preview" class="preview">
-          Open a LinkedIn or Djinni candidate profile, then click import.
+          <div>
+            <label for="location-input">Location</label>
+            <input id="location-input" type="text" placeholder="City / country" />
+          </div>
+
+          <div>
+            <label for="telegram-input">Telegram</label>
+            <input id="telegram-input" type="text" placeholder="@username" />
+          </div>
+
+          <div>
+            <label for="email-input">Email</label>
+            <input
+              id="email-input"
+              type="email"
+              placeholder="email@example.com"
+              autocomplete="email"
+            />
+          </div>
+
+          <div>
+            <label for="phone-input">Phone</label>
+            <input id="phone-input" type="text" placeholder="+380…" />
+          </div>
+
+          <div class="full">
+            <label for="links-input">Links</label>
+            <textarea
+              id="links-input"
+              placeholder="One URL per line (profile, CV, LinkedIn…)"
+            ></textarea>
+          </div>
+
+          <div class="full">
+            <label for="notes-input">Summary / notes</label>
+            <textarea
+              id="notes-input"
+              placeholder="Salary, experience, English, category…"
+            ></textarea>
+          </div>
+        </div>
+
+        <div id="source-meta" class="meta">
+          Open LinkedIn, Djinni, or Work.ua candidate page.
         </div>
 
         <button id="import-btn" type="button" disabled>Import Candidate to CRM</button>

@@ -2,17 +2,58 @@ const CRM_BASE_URL = "https://people-recruit.vercel.app";
 
 const jobSelect = document.getElementById("job-select");
 const nameInput = document.getElementById("name-input");
+const positionInput = document.getElementById("position-input");
+const locationInput = document.getElementById("location-input");
 const emailInput = document.getElementById("email-input");
+const phoneInput = document.getElementById("phone-input");
+const telegramInput = document.getElementById("telegram-input");
+const linksInput = document.getElementById("links-input");
+const notesInput = document.getElementById("notes-input");
 const importBtn = document.getElementById("import-btn");
 const statusEl = document.getElementById("status");
-const previewEl = document.getElementById("preview");
+const sourceMetaEl = document.getElementById("source-meta");
+const siteBadgeEl = document.getElementById("site-badge");
 
 /** @type {{ id: string; title: string; stageId: string }[]} */
 let vacanciesCache = [];
-let nameFieldTouched = false;
+
+/** @type {Record<string, unknown> | null} */
+let lastScraped = null;
+
+const touched = {
+  name: false,
+  position: false,
+  location: false,
+  email: false,
+  phone: false,
+  telegram: false,
+  links: false,
+  notes: false,
+};
 
 nameInput.addEventListener("input", () => {
-  nameFieldTouched = true;
+  touched.name = true;
+});
+positionInput.addEventListener("input", () => {
+  touched.position = true;
+});
+locationInput.addEventListener("input", () => {
+  touched.location = true;
+});
+emailInput.addEventListener("input", () => {
+  touched.email = true;
+});
+phoneInput.addEventListener("input", () => {
+  touched.phone = true;
+});
+telegramInput.addEventListener("input", () => {
+  touched.telegram = true;
+});
+linksInput.addEventListener("input", () => {
+  touched.links = true;
+});
+notesInput.addEventListener("input", () => {
+  touched.notes = true;
 });
 
 function setStatus(type, html) {
@@ -25,63 +66,112 @@ function clearStatus() {
   statusEl.textContent = "";
 }
 
-function getNameValue() {
-  return nameInput.value.trim() || undefined;
-}
-
-function setNameFromScrape(value) {
-  if (value && !nameFieldTouched) {
-    nameInput.value = value;
-  }
-}
-
-function getEmailValue() {
-  return emailInput.value.trim() || undefined;
-}
-
-function setEmailValue(value) {
-  if (value && !emailInput.value.trim()) {
-    emailInput.value = value;
-  }
-}
-
-function setPreview(scraped) {
-  if (!scraped) {
-    previewEl.textContent =
-      "Open a LinkedIn or Djinni candidate profile, then click import.";
-    return;
-  }
-
-  const lines = [
-    scraped.name ? `<strong>Name:</strong> ${escapeHtml(scraped.name)}` : null,
-    scraped.headline ? `<strong>Title:</strong> ${escapeHtml(scraped.headline)}` : null,
-    scraped.email ? `<strong>Email:</strong> ${escapeHtml(scraped.email)}` : null,
-    scraped.resumeLink
-      ? `<strong>Profile:</strong> ${escapeHtml(scraped.resumeLink)}`
-      : null,
-    scraped.avatarUrl
-      ? `<strong>Photo:</strong> знайдено`
-      : null,
-    scraped.source ? `<strong>Source:</strong> ${escapeHtml(scraped.source)}` : null,
-  ].filter(Boolean);
-
-  previewEl.innerHTML =
-    lines.join("<br />") ||
-    "Could not parse profile fields from this page.";
-
-  setNameFromScrape(scraped.name);
-
-  if (scraped.email) {
-    setEmailValue(scraped.email);
-  }
-}
-
 function escapeHtml(value) {
   return String(value)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function fieldValue(input) {
+  return input.value.trim() || undefined;
+}
+
+function setFieldIfUntouched(input, key, value) {
+  if (!value) return;
+  if (!touched[key] || !input.value.trim()) {
+    input.value = value;
+  }
+}
+
+function linksToText(links) {
+  if (!Array.isArray(links)) return "";
+  return links.filter(Boolean).join("\n");
+}
+
+function textToLinks(value) {
+  return value
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+function sourceBadgeClass(source) {
+  if (source === "LinkedIn") return "linkedin";
+  if (source === "Djinni") return "djinni";
+  if (source === "Work.ua") return "workua";
+  return "unknown";
+}
+
+function setSiteBadge(source) {
+  siteBadgeEl.className = `site-badge visible ${sourceBadgeClass(source)}`;
+  siteBadgeEl.textContent = source || "Unknown site";
+}
+
+function setSourceMeta(scraped) {
+  if (!scraped) {
+    sourceMetaEl.innerHTML =
+      "Open LinkedIn, Djinni, or Work.ua candidate page.";
+    return;
+  }
+
+  const lines = [
+    scraped.source
+      ? `<strong>Source:</strong> ${escapeHtml(String(scraped.source))}`
+      : null,
+    scraped.sourceUrl || scraped.resumeLink
+      ? `<strong>URL:</strong> ${escapeHtml(String(scraped.sourceUrl || scraped.resumeLink))}`
+      : null,
+    scraped.salary
+      ? `<strong>Salary:</strong> ${escapeHtml(String(scraped.salary))}`
+      : null,
+    scraped.experience
+      ? `<strong>Experience:</strong> ${escapeHtml(String(scraped.experience))}`
+      : null,
+    scraped.english
+      ? `<strong>English:</strong> ${escapeHtml(String(scraped.english))}`
+      : null,
+    scraped.category
+      ? `<strong>Category:</strong> ${escapeHtml(String(scraped.category))}`
+      : null,
+    scraped.avatarUrl ? `<strong>Photo:</strong> знайдено` : null,
+  ].filter(Boolean);
+
+  sourceMetaEl.innerHTML =
+    lines.join("<br />") || "Could not parse profile fields from this page.";
+}
+
+function fillEditableFields(scraped) {
+  if (!scraped) return;
+
+  setSiteBadge(scraped.source ? String(scraped.source) : "Unknown site");
+  setSourceMeta(scraped);
+
+  setFieldIfUntouched(
+    nameInput,
+    "name",
+    scraped.fullName || scraped.name,
+  );
+  setFieldIfUntouched(
+    positionInput,
+    "position",
+    scraped.position || scraped.headline,
+  );
+  setFieldIfUntouched(locationInput, "location", scraped.location);
+  setFieldIfUntouched(emailInput, "email", scraped.email);
+  setFieldIfUntouched(phoneInput, "phone", scraped.phone);
+  setFieldIfUntouched(telegramInput, "telegram", scraped.telegram);
+  setFieldIfUntouched(
+    linksInput,
+    "links",
+    linksToText(scraped.links),
+  );
+  setFieldIfUntouched(
+    notesInput,
+    "notes",
+    scraped.summary || scraped.notes,
+  );
 }
 
 async function apiRequest(path, options = {}) {
@@ -163,383 +253,33 @@ async function loadVacancies() {
   }
 }
 
-function buildRawInput(scraped, name, email) {
+function buildRawInput(scraped, fields) {
   return [
-    name,
-    scraped.headline,
-    email,
-    scraped.phone,
-    scraped.resumeLink,
-    scraped.summary,
+    fields.name,
+    fields.position,
+    fields.location,
+    fields.email,
+    fields.phone,
+    fields.telegram,
+    fields.sourceUrl,
+    ...(fields.links ?? []),
+    fields.notes,
+    scraped?.salary ? `Salary: ${scraped.salary}` : null,
+    scraped?.experience ? `Experience: ${scraped.experience}` : null,
+    scraped?.english ? `English: ${scraped.english}` : null,
+    scraped?.category ? `Category: ${scraped.category}` : null,
+    scraped?.source ? `Source: ${scraped.source}` : null,
   ]
     .filter(Boolean)
     .join("\n");
 }
 
-/**
- * Injected into the active tab. Must be fully self-contained.
- */
-function scrapeCandidateFromPage() {
-  const EMAIL_PATTERN = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
-
-  function cleanText(value) {
-    return (value ?? "").replace(/\s+/g, " ").trim();
-  }
-
-  function findEmail() {
-    const mailto = document.querySelector('a[href^="mailto:"]');
-    if (mailto) {
-      return cleanText(mailto.getAttribute("href")?.replace(/^mailto:/i, "").split("?")[0]);
-    }
-
-    const bodyText = document.body?.innerText ?? "";
-    const match = bodyText.match(EMAIL_PATTERN);
-    return match ? match[0].toLowerCase() : undefined;
-  }
-
-  function isLikelyDateString(value) {
-    const text = cleanText(value);
-    if (!text) return false;
-    if (/^\d{1,2}[./-]\d{1,2}[./-]\d{2,4}$/.test(text)) return true;
-    if (/^\d{4}[./-]\d{1,2}[./-]\d{1,2}$/.test(text)) return true;
-    if (/^\d{1,2}[./-][A-Za-z]{3}[./-]\d{2,4}$/i.test(text)) return true;
-    if (/^[A-Za-z]{3,9}\s+\d{4}$/i.test(text)) return true;
-    return false;
-  }
-
-  function digitCount(value) {
-    return (value.match(/\d/g) ?? []).length;
-  }
-
-  function isValidPhone(value) {
-    const text = cleanText(value);
-    if (!text || text.length < 7 || text.length > 32) return false;
-    if (isLikelyDateString(text)) return false;
-
-    const digits = digitCount(text);
-    if (digits < 7 || digits > 15) return false;
-
-    // Dot-separated groups with no + or () are usually dates or IDs, not phones.
-    if (/^\d{1,4}(\.\d{1,4}){1,3}$/.test(text) && !/[+()]/.test(text)) {
-      return false;
-    }
-
-    if (/^\+[\d\s().-]{6,}$/.test(text)) return true;
-    if (/\(\d{2,5}\)/.test(text) && digits >= 7) return true;
-    if (/[\d\s().-]*\d{3}[\s.-]\d{2,4}[\s.-]?\d{2,4}/.test(text) && digits >= 9) {
-      return true;
-    }
-
-    return digits >= 10;
-  }
-
-  function normalizePhone(value) {
-    return cleanText(value).replace(/^tel:/i, "").split("?")[0].trim();
-  }
-
-  function findPhone() {
-    const telLinks = document.querySelectorAll('a[href^="tel:"]');
-    for (const link of telLinks) {
-      const raw = link.getAttribute("href")?.replace(/^tel:/i, "") ?? "";
-      const phone = normalizePhone(raw);
-      if (isValidPhone(phone)) return phone;
-    }
-
-    const contactSelectors = [
-      ".pv-contact-info__contact-item a[href^='tel:']",
-      "section.pv-contact-info a[href^='tel:']",
-      "#top-card-text-details-contact-info a[href^='tel:']",
-      ".pv-top-card--list-bullet a[href^='tel:']",
-      ".contact-info__phone",
-      ".pv-contact-info__ci-container span.t-14",
-      "[data-test-icon='phone-handset-medium'] ~ span",
-      "[data-test-icon='phone-handset-medium'] + span",
-    ];
-
-    for (const selector of contactSelectors) {
-      const elements = document.querySelectorAll(selector);
-      for (const element of elements) {
-        const href = element.getAttribute?.("href");
-        const text = href?.startsWith("tel:")
-          ? normalizePhone(href)
-          : cleanText(element.textContent);
-        if (isValidPhone(text)) return normalizePhone(text);
-      }
-    }
-
-    const searchRoots = [
-      document.querySelector(".pv-contact-info"),
-      document.querySelector("#top-card-text-details-contact-info"),
-      document.querySelector(".pv-top-card"),
-      document.querySelector("main section:first-of-type"),
-    ].filter(Boolean);
-
-    const phonePattern =
-      /\+?\d[\d\s().-]{6,}\d/g;
-
-    for (const root of searchRoots) {
-      const text = root?.textContent ?? "";
-      const matches = text.match(phonePattern) ?? [];
-      for (const match of matches) {
-        const phone = normalizePhone(match);
-        if (isValidPhone(phone)) return phone;
-      }
-    }
-
-    return undefined;
-  }
-
-  function isUsableImageUrl(src) {
-    if (!src || typeof src !== "string") return false;
-    const trimmed = src.trim();
-    if (!trimmed.startsWith("http")) return false;
-    if (trimmed.startsWith("blob:") || trimmed.startsWith("data:")) return false;
-    if (/ghost|placeholder|default-profile|static\.licdn\.com\/aero-v1\/images\/ghost/i.test(trimmed)) {
-      return false;
-    }
-    return true;
-  }
-
-  function extractImageUrl(img) {
-    if (!img) return undefined;
-
-    const candidates = [];
-
-    const directSrc = img.getAttribute("src");
-    if (directSrc) candidates.push(directSrc);
-
-    if (img.currentSrc) candidates.push(img.currentSrc);
-
-    const delayed = img.getAttribute("data-delayed-url");
-    if (delayed) candidates.push(delayed);
-
-    const ghost = img.getAttribute("data-ghost-url");
-    if (ghost) candidates.push(ghost);
-
-    const srcset = img.getAttribute("srcset");
-    if (srcset) {
-      const parts = srcset
-        .split(",")
-        .map((part) => part.trim().split(/\s+/)[0])
-        .filter(Boolean);
-      candidates.push(...parts.reverse());
-    }
-
-    for (const candidate of candidates) {
-      if (!isUsableImageUrl(candidate)) continue;
-      try {
-        const url = new URL(candidate);
-        url.hash = "";
-        return url.toString();
-      } catch {
-        return candidate.split("#")[0];
-      }
-    }
-
-    return undefined;
-  }
-
-  function findProfileImage() {
-    const selectors = [
-      "img.pv-top-card-profile-picture__image",
-      "button.pv-top-card-profile-picture__image-button img",
-      "img.pv-top-card-profile-picture__image--show",
-      ".pv-top-card-profile-picture__image img",
-      ".pv-top-card-profile-picture img",
-      "button.pv-top-card-profile-picture img",
-      'img[class*="EntityPhoto-profile"]',
-      'img[class*="profile-photo"]',
-      'img[class*="profile-picture"]',
-      'img[alt*="profile photo" i]',
-      ".profile-photo-edit__preview",
-      "img[data-test-profile-photo]",
-      ".presence-entity__image",
-      "img.main-avatar",
-      'img[src*="profile-displayphoto"]',
-      'img[src*="media.licdn.com"]',
-    ];
-
-    for (const selector of selectors) {
-      const elements = document.querySelectorAll(selector);
-      for (const element of elements) {
-        const url = extractImageUrl(element);
-        if (url) return url;
-      }
-    }
-
-    const topCard = document.querySelector(".pv-top-card, main section:first-of-type, main");
-    if (topCard) {
-      const images = topCard.querySelectorAll("img");
-      for (const img of images) {
-        const url = extractImageUrl(img);
-        if (url && /profile-displayphoto|media\.licdn\.com/i.test(url)) {
-          return url;
-        }
-      }
-    }
-
-    return undefined;
-  }
-
-  function pickText(selectors) {
-    for (const selector of selectors) {
-      const element = document.querySelector(selector);
-      const text = cleanText(element?.textContent);
-      if (text) return text;
-    }
-    return undefined;
-  }
-
-  function isLikelyPersonName(value) {
-    const text = cleanText(value);
-    if (!text || text.length < 2 || text.length > 80) return false;
-    if (!/[A-Za-z\u0400-\u04FF]/.test(text)) return false;
-    if (/^[\d\s.,+]+$/.test(text)) return false;
-    if (/^\d[\d\s.,]*$/.test(text)) return false;
-    if (/^(followers?|following|connections?)$/i.test(text)) return false;
-    return true;
-  }
-
-  function cleanPersonName(value) {
-    let text = cleanText(value);
-    if (!text) return "";
-
-    text = text
-      .replace(/\s*·\s*\d+(st|nd|rd|th)?.*$/i, "")
-      .replace(/\s*\(\s*\d+[\d\s.,]*\s*\)\s*$/g, "")
-      .replace(/\s+\d[\d\s.,]{2,}\s*$/g, "")
-      .trim();
-
-    return text;
-  }
-
-  function parseLinkedInName() {
-    const selectors = [
-      "main section:first-of-type h1.text-heading-xlarge",
-      "main h1.text-heading-xlarge",
-      "h1.text-heading-xlarge",
-      'h1[class*="text-heading"]',
-      ".pv-text-details__left-panel h1",
-      "section.pv-top-card h1",
-      ".ph5 h1",
-      "main h1",
-    ];
-
-    for (const selector of selectors) {
-      const elements = document.querySelectorAll(selector);
-      for (const element of elements) {
-        const text = cleanPersonName(element.textContent);
-        if (isLikelyPersonName(text)) return text;
-      }
-    }
-
-    const titleFallback = cleanPersonName(
-      document.title.replace(/\s*\|\s*LinkedIn.*$/i, "").trim(),
-    );
-    if (isLikelyPersonName(titleFallback)) return titleFallback;
-
-    return undefined;
-  }
-
-  function normalizeProfileUrl(url) {
-    try {
-      const parsed = new URL(url);
-      parsed.hash = "";
-      parsed.search = "";
-      const pathname = parsed.pathname.replace(/\/$/, "");
-      return `${parsed.protocol}//${parsed.host}${pathname}`;
-    } catch {
-      return url;
-    }
-  }
-
-  function pickText(selectors) {
-  const resumeLink = normalizeProfileUrl(window.location.href.split("?")[0]);
-
-  if (host.includes("linkedin.com")) {
-    const isProfile =
-      /\/in\//i.test(window.location.pathname) ||
-      /\/pub\//i.test(window.location.pathname);
-
-    if (!isProfile) {
-      return {
-        error: "Open a LinkedIn candidate profile page (/in/username).",
-      };
-    }
-
-    const name = parseLinkedInName();
-
-    const headline = pickText([
-      "main .text-body-medium.break-words",
-      "div.text-body-medium.break-words",
-      ".pv-text-details__left-panel .text-body-medium",
-      "[data-generated-suggestion-target]",
-      "main .text-body-medium",
-    ]);
-
-    return {
-      source: "LINKEDIN",
-      name,
-      headline,
-      email: findEmail(),
-      phone: findPhone(),
-      resumeLink,
-      avatarUrl: findProfileImage(),
-      summary: headline,
-    };
-  }
-
-  if (host.includes("djinni.co")) {
-    const isCandidatePage =
-      /\/q\//i.test(window.location.pathname) ||
-      /\/developers\//i.test(window.location.pathname) ||
-      /\/candidates\//i.test(window.location.pathname) ||
-      document.querySelector("h1");
-
-    if (!isCandidatePage) {
-      return {
-        error: "Open a Djinni candidate profile page.",
-      };
-    }
-
-    const name = pickText([
-      "h1.profile-header-name",
-      ".candidate-header h1",
-      ".profile-page h1",
-      "main h1",
-      "h1",
-    ]);
-
-    const headline = pickText([
-      ".profile-header-role",
-      ".profile-header-position",
-      ".candidate-header .position",
-      ".profile-page .position",
-      ".text-muted",
-    ]);
-
-    const summary = pickText([
-      ".profile-summary",
-      ".candidate-summary",
-      "[data-testid='profile-summary']",
-      ".profile-page .card-body",
-      "section.profile-about",
-    ]);
-
-    return {
-      source: "DJINNI",
-      name,
-      headline,
-      email: findEmail(),
-      phone: findPhone(),
-      resumeLink,
-      summary: summary ?? headline,
-    };
-  }
-
-  return {
-    error: "Unsupported page. Open LinkedIn or Djinni candidate profile.",
-  };
+function resolveApplicationSource(scraped) {
+  if (scraped?.applicationSource) return scraped.applicationSource;
+  if (scraped?.source === "LinkedIn") return "LINKEDIN";
+  if (scraped?.source === "Djinni") return "DJINNI";
+  // Work.ua has no dedicated enum yet.
+  return "MANUAL";
 }
 
 async function scrapeActiveTab() {
@@ -548,10 +288,32 @@ async function scrapeActiveTab() {
     throw new Error("No active browser tab found.");
   }
 
-  const [{ result }] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
-    func: scrapeCandidateFromPage,
-  });
+  const tabUrl = tab.url ?? "";
+  if (!/linkedin\.com|djinni\.co|work\.ua/i.test(tabUrl)) {
+    setSiteBadge("Unknown site");
+    throw new Error(
+      "Unsupported page. Open LinkedIn, Djinni, or Work.ua candidate profile.",
+    );
+  }
+
+  if (/linkedin\.com/i.test(tabUrl)) setSiteBadge("LinkedIn");
+  else if (/djinni\.co/i.test(tabUrl)) setSiteBadge("Djinni");
+  else if (/work\.ua/i.test(tabUrl)) setSiteBadge("Work.ua");
+
+  async function requestScrape() {
+    return chrome.tabs.sendMessage(tab.id, { type: "PR_SCRAPE_CANDIDATE" });
+  }
+
+  let result;
+  try {
+    result = await requestScrape();
+  } catch {
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["content.js"],
+    });
+    result = await requestScrape();
+  }
 
   if (!result) {
     throw new Error("Could not read data from the active page.");
@@ -561,24 +323,42 @@ async function scrapeActiveTab() {
     throw new Error(result.error);
   }
 
-  if (!result.name && !result.resumeLink) {
+  if (!result.fullName && !result.name && !result.sourceUrl && !result.resumeLink) {
     throw new Error("Could not parse candidate name or profile URL.");
   }
 
   return result;
 }
 
-function resolveCandidateName(scraped) {
-  return getNameValue() ?? scraped.name;
+function readEditableFields(scraped) {
+  const sourceUrl =
+    scraped?.sourceUrl || scraped?.resumeLink || undefined;
+
+  return {
+    name: fieldValue(nameInput) ?? scraped?.fullName ?? scraped?.name,
+    position:
+      fieldValue(positionInput) ?? scraped?.position ?? scraped?.headline,
+    location: fieldValue(locationInput) ?? scraped?.location,
+    email: fieldValue(emailInput) ?? scraped?.email,
+    phone: fieldValue(phoneInput) ?? scraped?.phone,
+    telegram: fieldValue(telegramInput) ?? scraped?.telegram,
+    links: textToLinks(linksInput.value).length
+      ? textToLinks(linksInput.value)
+      : scraped?.links ?? [],
+    notes: fieldValue(notesInput) ?? scraped?.summary ?? scraped?.notes,
+    sourceUrl,
+  };
 }
 
 async function refreshPreview() {
   try {
     const scraped = await scrapeActiveTab();
-    setPreview(scraped);
+    lastScraped = scraped;
+    fillEditableFields(scraped);
     clearStatus();
   } catch (error) {
-    setPreview(null);
+    lastScraped = null;
+    setSourceMeta(null);
     setStatus("info", escapeHtml(error.message));
   }
 }
@@ -599,27 +379,30 @@ async function handleImport() {
   setStatus("info", "Scraping profile and sending to CRM…");
 
   try {
-    const scraped = await scrapeActiveTab();
-    setPreview(scraped);
+    const scraped = lastScraped ?? (await scrapeActiveTab());
+    lastScraped = scraped;
+    fillEditableFields(scraped);
 
-    const name = resolveCandidateName(scraped);
-    const email = getEmailValue() ?? scraped.email;
+    const fields = readEditableFields(scraped);
 
-    if (!name && !scraped.resumeLink) {
-      setStatus("error", "Enter a candidate name or open a profile with a valid URL.");
+    if (!fields.name && !fields.sourceUrl) {
+      setStatus(
+        "error",
+        "Enter a candidate name or open a profile with a valid URL.",
+      );
       return;
     }
 
     const payload = {
       jobId,
       stageId,
-      name,
-      email,
-      phone: scraped.phone,
-      resumeLink: scraped.resumeLink,
+      name: fields.name,
+      email: fields.email,
+      phone: fields.phone,
+      resumeLink: fields.sourceUrl,
       avatarUrl: scraped.avatarUrl,
-      applicationSource: scraped.source,
-      rawInput: buildRawInput(scraped, name, email),
+      applicationSource: resolveApplicationSource(scraped),
+      rawInput: buildRawInput(scraped, fields),
     };
 
     const result = await apiRequest("/api/candidates/import", {

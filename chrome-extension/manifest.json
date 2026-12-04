@@ -1,17 +1,29 @@
 {
   "manifest_version": 3,
-  "name": "PeopleRecruit Importer",
-  "version": "1.2.1",
-  "description": "Import candidates from LinkedIn and Djinni into PeopleRecruit CRM",
+  "name": "PeopleRecruit Candidate Parser",
+  "version": "1.3.0",
+  "description": "Import candidates from LinkedIn, Djinni, and Work.ua into PeopleRecruit CRM",
   "permissions": ["activeTab", "scripting"],
   "host_permissions": [
     "https://*.linkedin.com/*",
     "https://*.djinni.co/*",
+    "https://*.work.ua/*",
     "https://people-recruit.vercel.app/*",
     "http://localhost:3000/*"
   ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.linkedin.com/*",
+        "https://*.djinni.co/*",
+        "https://*.work.ua/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Import to PeopleRecruit"
+    "default_title": "PeopleRecruit Candidate Parser"
   }
 }
