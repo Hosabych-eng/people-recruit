@@ -21,7 +21,6 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import type { JobDetail, StageWithCount } from "@/types";
-import { useAuth } from "@/components/auth/AuthProvider";
 import { StageRow, StageRowOverlay } from "@/components/pipelines/StageRow";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
@@ -58,7 +57,6 @@ type PipelineConfiguratorViewProps = {
 
 export function PipelineConfiguratorView({ jobId }: PipelineConfiguratorViewProps) {
   const router = useRouter();
-  const { isAdmin } = useAuth();
   const [job, setJob] = useState<JobDetail | null>(null);
   const [stages, setStages] = useState<StageWithCount[]>([]);
   const [activeStage, setActiveStage] = useState<StageWithCount | null>(null);
@@ -222,7 +220,8 @@ export function PipelineConfiguratorView({ jobId }: PipelineConfiguratorViewProp
   };
 
   const handleDeletePipeline = async () => {
-    if (!job || !isAdmin || isDeleting) return;
+    // /pipelines/[id] is ADMIN-only in middleware; backend still requireAdminUser.
+    if (!job || isDeleting) return;
 
     const confirmed = window.confirm(`Видалити воронку "${job.title}"?`);
     if (!confirmed) return;
@@ -282,28 +281,26 @@ export function PipelineConfiguratorView({ jobId }: PipelineConfiguratorViewProp
                 Збереження…
               </span>
             )}
-            {isAdmin && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isDeleting || isSaving}
-                className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                onClick={() => void handleDeletePipeline()}
-              >
-                {isDeleting ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Spinner className="h-4 w-4" />
-                    Видалення…
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-2">
-                    <Trash2 />
-                    Видалити
-                  </span>
-                )}
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isDeleting || isSaving}
+              className="text-red-600 hover:bg-red-50 hover:text-red-700"
+              onClick={() => void handleDeletePipeline()}
+            >
+              {isDeleting ? (
+                <span className="inline-flex items-center gap-2">
+                  <Spinner className="h-4 w-4" />
+                  Видалення…
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-2">
+                  <Trash2 />
+                  Видалити
+                </span>
+              )}
+            </Button>
           </div>
         </div>
       </div>

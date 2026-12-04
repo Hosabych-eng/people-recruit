@@ -10,7 +10,6 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { JobWithCounts } from "@/types";
-import { useAuth } from "@/components/auth/AuthProvider";
 import { CreatePipelineModal } from "@/components/pipelines/CreatePipelineModal";
 import { EmailTemplatesPanel } from "@/components/pipelines/EmailTemplatesPanel";
 import { Button } from "@/components/ui/Button";
@@ -44,7 +43,6 @@ function Trash2({ className = "h-4 w-4" }: { className?: string }) {
 
 export function PipelineListView() {
   const router = useRouter();
-  const { isAdmin } = useAuth();
   const [pipelines, setPipelines] = useState<JobWithCounts[]>([]);
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -85,10 +83,11 @@ export function PipelineListView() {
     event: MouseEvent,
     pipeline: JobWithCounts,
   ) => {
+    // stopPropagation keeps row navigation (Link) from firing if layout changes.
     event.preventDefault();
     event.stopPropagation();
 
-    if (!isAdmin || deletingId) return;
+    if (deletingId) return;
 
     const confirmed = window.confirm(
       `Видалити воронку "${pipeline.title}"?`,
@@ -98,6 +97,7 @@ export function PipelineListView() {
     setDeletingId(pipeline.id);
 
     try {
+      // Backend: requireAdminUser + candidate/application guards; stages cascade.
       await api.jobs.delete(pipeline.id);
       setPipelines((current) =>
         current.filter((item) => item.id !== pipeline.id),
@@ -170,10 +170,10 @@ export function PipelineListView() {
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
           <ul className="divide-y divide-border">
             {filteredPipelines.map((pipeline) => (
-              <li key={pipeline.id}>
+              <li key={pipeline.id} className="flex items-stretch">
                 <Link
                   href={`/pipelines/${pipeline.id}`}
-                  className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">
@@ -185,25 +185,27 @@ export function PipelineListView() {
                         ` · ${pipeline._count.candidates} кандидат(ів)`}
                     </p>
                   </div>
-                  <span className="flex shrink-0 items-center gap-1 text-muted">
-                    <span aria-hidden>→</span>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        aria-label={`Видалити воронку «${pipeline.title}»`}
-                        disabled={deletingId === pipeline.id}
-                        className="rounded-lg p-1.5 text-muted transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                        onClick={(event) => void handleDelete(event, pipeline)}
-                      >
-                        {deletingId === pipeline.id ? (
-                          <Spinner className="h-4 w-4" />
-                        ) : (
-                          <Trash2 />
-                        )}
-                      </button>
-                    )}
+                  <span className="shrink-0 text-muted" aria-hidden>
+                    →
                   </span>
                 </Link>
+                {/* /pipelines is ADMIN-only in middleware; always show trash here. */}
+                <div className="flex items-center border-l border-border px-2">
+                  <button
+                    type="button"
+                    aria-label={`Видалити воронку «${pipeline.title}»`}
+                    title={`Видалити воронку «${pipeline.title}»`}
+                    disabled={deletingId === pipeline.id}
+                    className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                    onClick={(event) => void handleDelete(event, pipeline)}
+                  >
+                    {deletingId === pipeline.id ? (
+                      <Spinner className="h-4 w-4" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
