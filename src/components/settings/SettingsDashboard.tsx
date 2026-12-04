@@ -101,9 +101,9 @@ export function SettingsDashboard() {
               <Panel title="Загальні налаштування">
                 <div className="space-y-4">
                   <div className="rounded-lg border border-border bg-slate-50/80 p-3">
-                    <h3 className="text-xs font-semibold text-foreground">LinkedIn Parser</h3>
+                    <h3 className="text-xs font-semibold text-foreground">Candidate Parser</h3>
                     <p className="mt-1 text-xs text-muted">
-                      Завантажте розширення Chrome та перегляньте інструкцію з встановлення.
+                      LinkedIn, Djinni, Work.ua — завантажте розширення Chrome та інструкцію.
                     </p>
                     <a
                       href="/settings/parser"

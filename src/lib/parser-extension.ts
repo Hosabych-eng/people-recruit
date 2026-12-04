@@ -1,5 +1,5 @@
 /** Keep in sync with chrome-extension/manifest.json version when releasing. */
-export const LINKEDIN_PARSER_VERSION = "1.2.1";
+export const LINKEDIN_PARSER_VERSION = "1.3.0";
 
 export const LINKEDIN_PARSER_DOWNLOAD_PATH = "/downloads/linkedin-parser.zip";
 

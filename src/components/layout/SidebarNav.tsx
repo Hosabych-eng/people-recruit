@@ -240,8 +240,8 @@ export function SidebarNav() {
                   <DownloadIcon />
                 </span>
                 <span>
-                  <span className="block text-sm font-medium">Завантажити парсер LinkedIn</span>
-                  <span className="mt-0.5 block text-xs">Розширення для Chrome</span>
+                  <span className="block text-sm font-medium">Завантажити парсер</span>
+                  <span className="mt-0.5 block text-xs">LinkedIn, Djinni, Work.ua</span>
                 </span>
               </a>
             </nav>
@@ -295,8 +295,8 @@ export function SidebarNav() {
                 <DownloadIcon />
               </span>
               <span>
-                <span className="block text-sm font-medium">Завантажити парсер LinkedIn</span>
-                <span className="mt-0.5 block text-xs">Розширення для Chrome</span>
+                <span className="block text-sm font-medium">Завантажити парсер</span>
+                <span className="mt-0.5 block text-xs">LinkedIn, Djinni, Work.ua</span>
               </span>
             </a>
           </div>
