@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { JobWithCounts } from "@/types";
@@ -8,24 +14,29 @@ import { CreatePipelineModal } from "@/components/pipelines/CreatePipelineModal"
 import { EmailTemplatesPanel } from "@/components/pipelines/EmailTemplatesPanel";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
+import { Toast } from "@/components/ui/Toast";
 import { formControlClassName } from "@/components/ui/formStyles";
 import { api } from "@/lib/api/client";
 import { formatStageCountUk } from "@/lib/pipeline-stage-tags";
 
-function TrashIcon() {
+/** Lucide Trash2 paths — no lucide-react dependency in this repo. */
+function Trash2({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="h-4 w-4"
+      className={className}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden
     >
       <path d="M3 6h18" />
-      <path d="M8 6V4h8v2" />
-      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-      <path d="M10 11v6M14 11v6" />
+      <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+      <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+      <line x1="10" x2="10" y1="11" y2="17" />
+      <line x1="14" x2="14" y1="11" y2="17" />
     </svg>
   );
 }
@@ -37,9 +48,9 @@ export function PipelineListView() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<JobWithCounts | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastVariant, setToastVariant] = useState<"success" | "error">("error");
 
   const loadPipelines = useCallback(async () => {
     setIsLoading(true);
@@ -59,17 +70,6 @@ export function PipelineListView() {
     loadPipelines();
   }, [loadPipelines]);
 
-  useEffect(() => {
-    if (!pendingDelete) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [pendingDelete]);
-
   const filteredPipelines = useMemo(() => {
     const query = search.trim().toLowerCase();
     if (!query) return pipelines;
@@ -79,24 +79,38 @@ export function PipelineListView() {
     );
   }, [pipelines, search]);
 
-  const handleConfirmDelete = async () => {
-    if (!pendingDelete) return;
+  const handleDelete = async (
+    event: MouseEvent,
+    pipeline: JobWithCounts,
+  ) => {
+    // stopPropagation keeps row navigation (Link) from firing if layout changes.
+    event.preventDefault();
+    event.stopPropagation();
 
-    setIsDeleting(true);
-    setDeleteError(null);
+    if (deletingId) return;
+
+    const confirmed = window.confirm(
+      `Видалити воронку "${pipeline.title}"?`,
+    );
+    if (!confirmed) return;
+
+    setDeletingId(pipeline.id);
 
     try {
-      await api.jobs.delete(pendingDelete.id);
+      // Backend: requireAdminUser + candidate/application guards; stages cascade.
+      await api.jobs.delete(pipeline.id);
       setPipelines((current) =>
-        current.filter((pipeline) => pipeline.id !== pendingDelete.id),
+        current.filter((item) => item.id !== pipeline.id),
       );
-      setPendingDelete(null);
+      setToastVariant("success");
+      setToastMessage(`Воронку «${pipeline.title}» видалено`);
     } catch (err) {
-      setDeleteError(
+      setToastVariant("error");
+      setToastMessage(
         err instanceof Error ? err.message : "Не вдалося видалити воронку",
       );
     } finally {
-      setIsDeleting(false);
+      setDeletingId(null);
     }
   };
 
@@ -159,7 +173,7 @@ export function PipelineListView() {
               <li key={pipeline.id} className="flex items-stretch">
                 <Link
                   href={`/pipelines/${pipeline.id}`}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
+                  className="flex min-w-0 flex-1 items-center gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">
@@ -171,21 +185,25 @@ export function PipelineListView() {
                         ` · ${pipeline._count.candidates} кандидат(ів)`}
                     </p>
                   </div>
-                  <span className="shrink-0 text-muted" aria-hidden>
+                </Link>
+                {/* Always visible for anyone who can open /pipelines; DELETE auth is backend-only. */}
+                <div className="flex shrink-0 items-center gap-0.5 pr-3">
+                  <span className="px-1 text-muted" aria-hidden>
                     →
                   </span>
-                </Link>
-                <div className="flex items-center border-l border-border px-2">
                   <button
                     type="button"
                     aria-label={`Видалити воронку «${pipeline.title}»`}
-                    className="rounded-lg p-2 text-muted transition-colors hover:bg-red-50 hover:text-red-600"
-                    onClick={() => {
-                      setDeleteError(null);
-                      setPendingDelete(pipeline);
-                    }}
+                    title={`Видалити воронку «${pipeline.title}»`}
+                    disabled={deletingId === pipeline.id}
+                    className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                    onClick={(event) => void handleDelete(event, pipeline)}
                   >
-                    <TrashIcon />
+                    {deletingId === pipeline.id ? (
+                      <Spinner className="h-4 w-4" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
               </li>
@@ -203,70 +221,14 @@ export function PipelineListView() {
         }}
       />
 
-      {pendingDelete && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="presentation"
-        >
-          <button
-            type="button"
-            aria-label="Закрити"
-            className="absolute inset-0 bg-slate-900/30"
-            onClick={() => {
-              if (!isDeleting) setPendingDelete(null);
-            }}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-pipeline-title"
-            className="relative z-10 w-full max-w-md rounded-xl border border-border bg-card p-6 shadow-2xl"
-          >
-            <h2
-              id="delete-pipeline-title"
-              className="text-lg font-semibold text-foreground"
-            >
-              Видалити воронку?
-            </h2>
-            <p className="mt-2 text-sm text-muted">
-              Воронку «{pendingDelete.title}» буде видалено назавжди. Цю дію не
-              можна скасувати.
-            </p>
-            {deleteError && (
-              <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                {deleteError}
-              </p>
-            )}
-            <div className="mt-5 flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setPendingDelete(null)}
-                disabled={isDeleting}
-              >
-                Скасувати
-              </Button>
-              <Button
-                type="button"
-                onClick={() => void handleConfirmDelete()}
-                disabled={isDeleting}
-                className="bg-red-600 text-white hover:bg-red-700"
-              >
-                {isDeleting ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Spinner className="h-4 w-4" />
-                    Видалення…
-                  </span>
-                ) : (
-                  "Видалити"
-                )}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
       <EmailTemplatesPanel />
+
+      <Toast
+        message={toastMessage}
+        variant={toastVariant}
+        onDismiss={() => setToastMessage(null)}
+        durationMs={toastVariant === "error" ? 5200 : 3200}
+      />
     </div>
   );
 }

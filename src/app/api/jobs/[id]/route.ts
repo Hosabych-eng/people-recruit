@@ -129,17 +129,18 @@ export async function DELETE(_request: Request, context: RouteContext) {
     const candidateCount = job._count.candidates;
     const applicationCount = job._count.applications;
 
+    // Candidates reference stages with onDelete: Restrict — refuse instead of cascading into FK errors.
     if (candidateCount > 0 || applicationCount > 0) {
       const parts: string[] = [];
       if (candidateCount > 0) {
-        parts.push(`${candidateCount} кандидат(ів)`);
+        parts.push(`${candidateCount} кандидатів`);
       }
       if (applicationCount > 0) {
-        parts.push(`${applicationCount} заявок`);
+        parts.push(`${applicationCount} вакансій`);
       }
       throw new ApiError(
         409,
-        `Неможливо видалити воронку: на ній є ${parts.join(" і ")}. Спочатку перемістіть або видаліть їх.`,
+        `Неможливо видалити: у воронці є ${parts.join("/")}`,
       );
     }
 
@@ -154,11 +155,11 @@ export async function DELETE(_request: Request, context: RouteContext) {
       }
     }
 
+    // Stages cascade via Prisma onDelete: Cascade on Stage.jobId.
     await prisma.job.delete({ where: { id } });
 
     return jsonResponse({ success: true });
   } catch (error) {
-    if (error instanceof ApiError) return errorResponse(error);
     return errorResponse(error);
   }
 }
