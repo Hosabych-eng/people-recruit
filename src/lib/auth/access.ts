@@ -18,12 +18,19 @@ export function recruiterJobFilter(user: SessionUser): Prisma.JobWhereInput {
   };
 }
 
+export function canAccessCandidate(
+  candidate: { recruiterId: string | null },
+  user: SessionUser,
+): boolean {
+  if (user.role === "ADMIN") return true;
+  return candidate.recruiterId === user.id;
+}
+
 export function assertCandidateAccess(
   candidate: { recruiterId: string | null },
   user: SessionUser,
 ) {
-  if (user.role === "ADMIN") return;
-  if (candidate.recruiterId !== user.id) {
+  if (!canAccessCandidate(candidate, user)) {
     throw new ApiError(403, "Немає доступу до цього кандидата");
   }
 }

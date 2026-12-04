@@ -16,8 +16,8 @@ import {
 import { recruiterCandidateFilter } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/server";
 import {
+  buildDuplicateCheckPayload,
   findDuplicateCandidate,
-  getCandidateDuplicateHistory,
 } from "@/lib/candidates/duplicate-check";
 import { logWorkforceEvent } from "@/lib/workforce-events";
 import { syncCandidateApplication } from "@/lib/settings/defaults";
@@ -161,12 +161,7 @@ export async function POST(request: Request) {
     });
 
     if (duplicate) {
-      const history = await getCandidateDuplicateHistory(duplicate.id);
-      return jsonResponse({
-        isDuplicate: true,
-        candidate: duplicate,
-        history,
-      });
+      return jsonResponse(await buildDuplicateCheckPayload(duplicate, session));
     }
 
     const job = await getJobOrThrow(input.jobId, session);

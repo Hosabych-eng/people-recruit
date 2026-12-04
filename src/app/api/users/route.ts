@@ -53,6 +53,10 @@ export async function POST(request: Request) {
     }
 
     const email = normalizeEmail(body.email);
+    if (!email.endsWith("@snoopgame.net")) {
+      throw new ApiError(400, "Only @snoopgame.net emails are allowed");
+    }
+
     const role =
       typeof body.role === "string" && USER_ROLES.has(body.role)
         ? (body.role as UserRole)

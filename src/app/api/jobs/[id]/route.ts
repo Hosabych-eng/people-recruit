@@ -107,8 +107,55 @@ export async function DELETE(_request: Request, context: RouteContext) {
   try {
     await requireAdminUser();
     const { id } = await context.params;
-    await getJobOrThrow(id);
 
+    const job = await prisma.job.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        status: true,
+        _count: {
+          select: {
+            candidates: true,
+            applications: true,
+          },
+        },
+      },
+    });
+
+    if (!job) {
+      throw new ApiError(404, "Job not found");
+    }
+
+    const candidateCount = job._count.candidates;
+    const applicationCount = job._count.applications;
+
+    // Candidates reference stages with onDelete: Restrict — refuse instead of cascading into FK errors.
+    if (candidateCount > 0 || applicationCount > 0) {
+      const parts: string[] = [];
+      if (candidateCount > 0) {
+        parts.push(`${candidateCount} кандидатів`);
+      }
+      if (applicationCount > 0) {
+        parts.push(`${applicationCount} вакансій`);
+      }
+      throw new ApiError(
+        409,
+        `Неможливо видалити: у воронці є ${parts.join("/")}`,
+      );
+    }
+
+    // DRAFT jobs are hiring-pipeline templates used when creating vacancies.
+    if (job.status === "DRAFT") {
+      const draftCount = await prisma.job.count({ where: { status: "DRAFT" } });
+      if (draftCount <= 1) {
+        throw new ApiError(
+          400,
+          "Неможливо видалити єдину воронку найму. Створіть іншу перед видаленням.",
+        );
+      }
+    }
+
+    // Stages cascade via Prisma onDelete: Cascade on Stage.jobId.
     await prisma.job.delete({ where: { id } });
 
     return jsonResponse({ success: true });
